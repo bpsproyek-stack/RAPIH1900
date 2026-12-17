@@ -602,13 +602,13 @@
     [6, 24, 21, 46, 14, 12, 16, 14].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
 
     ws.getRow(1).height = 12;
-    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 21;
+    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 22;
     ws.getRow(6).height = 33;
 
-    // Kop resmi: A2:C6 Logo BPS | D2:F5 Judul | G2:H5 Identitas | D6:H6 Subjudul
+    // Kop resmi: A2:C6 Logo BPS | D2:E5 Judul (lebar 60) | F2:F5 Label (12) | G2:H5 Nilai (lebar 30, tidak terpotong!) | D6:H6 Subjudul
     blokMerge(ws, 2, 1, 6, 3, '', { font: { bold: true }, border: true, align: { horizontal: 'center' } });
     pasangLogoKotak(ws, logoId, 1, 3, 2, 6);
-    blokMerge(ws, 2, 4, 5, 6, 'REKAPITULASI LAPORAN BULANAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
+    blokMerge(ws, 2, 4, 5, 5, 'REKAPITULASI LAPORAN BULANAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
       font: { bold: true, size: 15 }, border: true, align: { horizontal: 'center', wrapText: true }
     });
     var infoKanan = [
@@ -619,8 +619,8 @@
     ];
     infoKanan.forEach(function (it, idx) {
       var rr = 2 + idx;
-      blokMerge(ws, rr, 7, rr, 7, it[0], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
-      blokMerge(ws, rr, 8, rr, 8, it[1], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+      blokMerge(ws, rr, 6, rr, 6, it[0], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+      blokMerge(ws, rr, 7, rr, 8, it[1], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
     });
     blokMerge(ws, 6, 4, 6, 8, 'REKAP HASIL LAPORAN KEGIATAN HARIAN', {
       font: { bold: true, size: 14 }, border: true, align: { horizontal: 'center' }
@@ -724,13 +724,9 @@
         var val = null;
         if (d1 <= n) {
           var h = pa.hari[d1];
-          val = h.st === 'penuh' ? 'V' : (h.st === 'libur' ? 'X' : (h.st === 'sebagian' ? (h.done + '/' + h.total) : null));
+          val = (h.st === 'penuh' || h.st === 'sebagian') ? 'V' : (h.st === 'libur' ? 'X' : null);
         }
-        var dc = ws.getCell(r, 3 + d1);
-        dc.value = val;
-        if (typeof val === 'string' && val.indexOf('/') >= 0) {
-          dc.font = Object.assign({}, dc.font || {}, { name: 'Calibri', size: 10, bold: true });
-        }
+        ws.getCell(r, 3 + d1).value = val;
       }
     });
 
@@ -769,11 +765,11 @@
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
     });
     ws.pageSetup.margins = { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
-    // 6 kolom: A(No) | B(Hari, Tanggal) | C(Ruangan) | D:E(Pekerjaan yang Dilakukan = 59) | F(Ringkasan & Foto)
-    [6, 22, 24, 48, 11, 24].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+    // 6 kolom: A(No) | B(Hari, Tanggal) | C(Ruangan) | D:E(Pekerjaan yang Dilakukan = 59) | F(Jumlah & Foto = 26)
+    [6, 22, 24, 48, 11, 26].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
 
     ws.getRow(1).height = 12;
-    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 21;
+    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 22;
     ws.getRow(6).height = 33;
 
     // Kop resmi: A2:C6 Logo BPS | D2:D5 Judul | E2:F5 Identitas | D6:F6 Subjudul
@@ -785,7 +781,7 @@
     var info = [
       ['NAMA', ': ' + rk.nama],
       ['NIK', ': ' + rk.nik],
-      ['RUANG', ': ' + (rk.ruangLapor.length ? rk.ruangLapor.length + ' Ruangan Dilaporkan' : rk.areas.length + ' Ruangan')],
+      ['RUANG', ': ' + (rk.ruangLapor.length ? rk.ruangLapor.length + ' Ruangan' : rk.areas.length + ' Ruangan')],
       ['BULAN', ': ' + labelBln]
     ];
     info.forEach(function (it, idx) {
