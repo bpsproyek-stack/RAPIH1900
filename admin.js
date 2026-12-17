@@ -28,10 +28,11 @@
   // ---------- petugas ----------
   function viewPetugas() {
     var h = '<button class="primary" id="btnTambah">+ Tambah PPPK</button><div class="card">';
+    if (!R.M.petugas.length) h += '<div class="kosong">Belum ada data petugas PPPK. Klik "+ Tambah PPPK" untuk menambahkan.</div>';
     R.M.petugas.forEach(function (p) {
       var ar = R.M.area.filter(function (a) { return a.Petugas === p.Nama; }).map(function (a) { return a.Kategori; });
       h += '<div class="prow"><div><b>' + esc(p.Nama) + '</b><small>NIK: ' + esc(p.NIK || '-') + '</small><small>' + (ar.length ? esc(ar.join(', ')) : 'belum ada ruangan') + '</small></div>' +
-        '<div><button class="kecil" data-ed="' + esc(p.Nama) + '">Ubah</button> <button class="kecil" data-del="' + esc(p.Nama) + '">Hapus</button></div></div>';
+        '<div class="paksi"><button class="kecil" data-ed="' + esc(p.Nama) + '">Ubah</button><button class="kecil bahaya" data-del="' + esc(p.Nama) + '">Hapus</button></div></div>';
     });
     $('at-petugas').innerHTML = h + '</div><div id="formPetugas"></div>';
     $('btnTambah').onclick = function () { formPetugas(null); };
@@ -54,7 +55,7 @@
       var slot = R.M.area.filter(function (a) { return a.Kategori === k; });
       var milik = nama && slot.some(function (a) { return a.Petugas === nama; });
       var lain = slot.filter(function (a) { return a.Petugas && a.Petugas !== nama; }).map(function (a) { return a.Petugas; });
-      h += '<label><input type="checkbox" value="' + esc(k) + '"' + (milik ? ' checked' : '') + '>' + esc(k) + (lain.length ? ' <small>(' + esc(lain.join(', ')) + ')</small>' : '') + '</label>';
+      h += '<label><input type="checkbox" value="' + esc(k) + '"' + (milik ? ' checked' : '') + '><span class="areatext"><b>' + esc(k) + '</b>' + (lain.length ? '<small>' + esc(lain.join(', ')) + '</small>' : '') + '</span></label>';
     });
     $('formPetugas').innerHTML = h + '</div><button class="primary" id="fSimpan">Simpan</button></div>';
     $('fSimpan').onclick = function () {
@@ -251,10 +252,13 @@
       box.innerHTML =
         '<div class="card form"><b>🗑 Hapus Foto Otomatis (Google Drive)</b>' +
         '<small style="color:var(--muted)">Foto bukti yang melewati batas masa simpan akan dihapus otomatis dari Google Drive. Data ceklis Excel dan teks riwayat laporan tetap aman. Foto laporan yang belum selesai tidak ikut dihapus.</small>' +
-        '<div class="prow"><div><b>Jadwal otomatis harian (02:00 WIB)</b><small>' + (r.triggerAktif ? '✔ Aktif' : '⚠ Belum aktif (klik Simpan Pengaturan untuk mengaktifkan)') + '</small></div></div>' +
+        '<div class="statgrid">' +
+        '<div class="statbox ' + (r.triggerAktif ? 'ok' : 'warn') + '"><small>Jadwal 02:00 WIB</small><b>' + (r.triggerAktif ? '✔ Aktif' : '⚠ Nonaktif') + '</b></div>' +
+        '<div class="statbox"><small>Foto Ceklis Harian</small><b>' + r.jumlahFotoHarian + ' foto</b></div>' +
+        '<div class="statbox"><small>Foto Lapor Kerusakan</small><b>' + r.jumlahFotoLaporan + ' foto</b></div>' +
+        '<div class="statbox ' + (r.fotoSiapHapus > 0 ? 'warn' : 'ok') + '"><small>Siap Dibersihkan</small><b>' + r.fotoSiapHapus + ' foto</b></div>' +
+        '</div>' +
         '<div class="prow"><div><b>Mode penghapusan Drive</b><small>' + esc(modeTeks) + '</small></div></div>' +
-        '<div class="prow"><div><b>Foto tersimpan saat ini</b><small>Ceklis Harian: ' + r.jumlahFotoHarian + ' foto · Lapor Kerusakan: ' + r.jumlahFotoLaporan + ' foto</small></div></div>' +
-        '<div class="prow"><div><b>Foto melewati masa simpan</b><small>' + r.fotoSiapHapus + ' foto siap dibersihkan</small></div></div>' +
         '<div class="prow"><div><b>Pembersihan terakhir</b><small>' + last + '</small></div></div>' +
         '<label>Masa simpan foto<select id="retHari">' +
         pilihan.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === r.retensiHari ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') +

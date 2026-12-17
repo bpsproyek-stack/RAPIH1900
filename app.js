@@ -222,7 +222,13 @@
   function hitung() {
     var t = R.tugasArea(aktif), d = data[aktif];
     var n = t.filter(function (_, i) { return d.tugas[i] === 'V'; }).length;
-    $('pgs').textContent = R.areaDari(aktif).Kategori + ' — ' + n + '/' + t.length + ' selesai';
+    var pct = d.libur ? 100 : (t.length ? Math.round((n / t.length) * 100) : 0);
+    $('pgs').textContent = R.areaDari(aktif).Kategori + (d.libur ? ' — Libur (X)' : ' — ' + n + '/' + t.length + ' selesai');
+    var fill = $('pgFill');
+    if (fill) {
+      fill.style.width = pct + '%';
+      fill.className = 'pgfill' + (d.libur ? ' libur' : (t.length && n === t.length ? ' penuh' : ''));
+    }
   }
   var BATAS_HAPUS = 10000;   // tombol silang hanya muncul 10 detik setelah upload
   function tampilFoto() {
@@ -313,7 +319,7 @@
         R.toast('🔒 Ceklis sudah terkunci');
         if (area === aktif) { bukaArea(area); }
       }
-      if (area === aktif) { $('simpanStatus').className = ''; $('simpanStatus').textContent = '✔ Tersimpan'; }
+      if (area === aktif) { $('simpanStatus').className = 'ok'; $('simpanStatus').textContent = '✔ Tersimpan'; $('simpanStatus').onclick = null; }
       return r;
     }).catch(function (err) {
       if (area === aktif) {
