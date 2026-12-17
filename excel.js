@@ -125,6 +125,21 @@
     });
   }
 
+  // hapus baris pekerjaan berlebih TANPA merusak sel gabungan di bawahnya
+  function hapusBaris(ws, mulai, jumlah) {
+    if (jumlah <= 0) return;
+    var asli = daftarMerge(ws);
+    lepasSemua(ws);
+    ws.spliceRows(mulai, jumlah);
+    asli.forEach(function (r) {
+      if (r.top >= mulai && r.bottom < mulai + jumlah) return;
+      var b = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      if (b.top >= mulai + jumlah) { b.top -= jumlah; b.bottom -= jumlah; }
+      else if (b.bottom >= mulai) { b.bottom = Math.max(b.top, b.bottom - jumlah); }
+      gabung(ws, b);
+    });
+  }
+
   // blok tanda tangan: jabatan (baris b), instansi (b+1), nama (b+3), NIP (b+4)
   function isiPejabat(ws, b) {
     var pj = (R.M.pejabat || []).slice(0, 3);
@@ -344,7 +359,7 @@
     gab.forEach(function (r) { gabung(ws, r); });
   }
 
-  // ---------- pembuat Excel RINGKAS (Log Harian & Matriks 1 sheet/petugas) ----------
+  // ---------- pembuat Excel RINGKAS (mengikuti gaya resmi template.xlsx: logo BPS, kop, & jarak TTD rapat) ----------
   var HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   var BLN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -364,15 +379,15 @@
     return pt && pt.NIK ? String(pt.NIK) : '-';
   }
 
-  function borderTipis(rgb) {
-    var s = { style: 'thin', color: { argb: rgb || 'FF94A3B8' } };
+  function borderResmi() {
+    var s = { style: 'thin', color: { argb: 'FF000000' } };
     return { top: s, left: s, bottom: s, right: s };
   }
 
   function gayaSel(cell, o) {
-    if (o.font) cell.font = Object.assign({ name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } }, o.font);
+    if (o.font) cell.font = Object.assign({ name: 'Calibri', size: 11, color: { argb: 'FF000000' } }, o.font);
     if (o.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } };
-    if (o.border) cell.border = borderTipis(o.border === true ? 'FF94A3B8' : o.border);
+    if (o.border) cell.border = borderResmi();
     if (o.align) cell.alignment = Object.assign({ vertical: 'middle' }, o.align);
   }
 
@@ -384,40 +399,95 @@
     if (r1 !== r2 || c1 !== c2) ws.mergeCells(r1, c1, r2, c2);
   }
 
-  function blokTtdRingkas(ws, startRow, ranges, ym) {
+  // pasang logo BPS dari template.xlsx persis di tengah kotak (c1..c2, r1..r2) tanpa distorsi
+  function pasangLogoKotak(ws, logoId, c1, c2, r1, r2) {
+    if (logoId === null || logoId === undefined) return;
+    var MDW = 7.33, PT_PX = 96 / 72;
+    var lebarKol = [], boxW = 0;
+    for (var c = c1; c <= c2; c++) {
+      var wpx = (ws.getColumn(c).width || 8.43) * MDW;
+      lebarKol.push(wpx); boxW += wpx;
+    }
+    var tinggiBaris = [], boxH = 0;
+    for (var r = r1; r <= r2; r++) {
+      var hpx = (ws.getRow(r).height || 15) * PT_PX;
+      tinggiBaris.push(hpx); boxH += hpx;
+    }
+    var rasio = 420 / 87;   // dimensi asli logo BPS di template.xlsx
+    var maxW = Math.max(40, boxW - 18), maxH = Math.max(20, boxH - 16);
+    var imgW = maxW, imgH = imgW / rasio;
+    if (imgH > maxH) { imgH = maxH; imgW = imgH * rasio; }
+    var offX = Math.max(0, (boxW - imgW) / 2);
+    var offY = Math.max(0, (boxH - imgH) / 2);
+    var col = c1 - 1, i = 0;
+    while (i < lebarKol.length - 1 && offX >= lebarKol[i]) { offX -= lebarKol[i]; col++; i++; }
+    var row = r1 - 1, j = 0;
+    while (j < tinggiBaris.length - 1 && offY >= tinggiBaris[j]) { offY -= tinggiBaris[j]; row++; j++; }
+    ws.addImage(logoId, {
+      tl: {
+        col: col + (lebarKol[i] ? offX / lebarKol[i] : 0),
+        row: row + (tinggiBaris[j] ? offY / tinggiBaris[j] : 0)
+      },
+      ext: { width: Math.round(imgW), height: Math.round(imgH) },
+      editAs: 'oneCell'
+    });
+  }
+
+  // blok Keterangan resmi (header merah #FF0000 persis template.xlsx)
+  function blokKeteranganResmi(ws, startRow, cEnd, judul) {
+    ws.getRow(startRow).height = 17;
+    blokMerge(ws, startRow, 1, startRow, cEnd, judul, {
+      font: { bold: true, size: 11, color: { argb: 'FFFFFFFF' } }, fill: 'FFFF0000', border: true, align: { horizontal: 'center' }
+    });
+    var isi = [
+      ['V', 'SELESAI (100% TUNTAS)'],
+      ['X', 'LIBUR'],
+      ['PAGI', '07:00 - 10:00 WIB'],
+      ['SIANG', '11:00 - 13:00 WIB'],
+      ['SORE', '14:00 - 16:00 WIB']
+    ];
+    isi.forEach(function (it, idx) {
+      var r = startRow + 1 + idx;
+      ws.getRow(r).height = 18.5;
+      blokMerge(ws, r, 1, r, 2, it[0], { font: { bold: true, size: 10 }, border: true, align: { horizontal: 'center' } });
+      blokMerge(ws, r, 3, r, cEnd, it[1], { font: { bold: true, size: 10 }, border: true, align: { horizontal: 'center' } });
+    });
+  }
+
+  // blok TTD rapat berdampingan persis gaya & tinggi baris template.xlsx (A:B | C | D:...)
+  function blokTtdTemplate(ws, startRow, ranges, ym) {
     var p = ym.split('-');
     var nx = new Date(+p[0], +p[1], 1);
     var tglTtd = R.C.KOTA + ', 1 ' + R.BULAN[nx.getMonth()] + ' ' + nx.getFullYear();
     var pj = (R.M.pejabat || []).slice(0, 3);
     while (pj.length < 3) pj.push({ Peran: '', Nama: '', NIP: '', Instansi: '' });
 
-    ws.getRow(startRow).height = 20;
-    blokMerge(ws, startRow, ranges[2][0], startRow, ranges[2][1], tglTtd, {
-      font: { size: 10 }, align: { horizontal: 'center', wrapText: true }
+    ws.getRow(startRow).height = 16;
+    blokMerge(ws, startRow, ranges[0][0], startRow, ranges[2][1], tglTtd, {
+      font: { bold: true, size: 11 }, align: { horizontal: 'center' }
     });
 
-    ws.getRow(startRow + 1).height = 19;
-    ws.getRow(startRow + 2).height = 19;
-    ws.getRow(startRow + 3).height = 22;
-    ws.getRow(startRow + 4).height = 22;
-    ws.getRow(startRow + 5).height = 19;
-    ws.getRow(startRow + 6).height = 19;
+    ws.getRow(startRow + 1).height = 15;
+    ws.getRow(startRow + 2).height = 32;
+    ws.getRow(startRow + 3).height = 52;   // ruang tanda tangan persis template.xlsx
+    ws.getRow(startRow + 4).height = 17.5;
+    ws.getRow(startRow + 5).height = 17.5;
 
     pj.forEach(function (o, i) {
       var c1 = ranges[i][0], c2 = ranges[i][1];
       var nip = String(o.NIP || '').trim();
       if (/^\d/.test(nip)) nip = 'NIP. ' + nip;
       blokMerge(ws, startRow + 1, c1, startRow + 1, c2, o.Peran || '', {
-        font: { bold: true, size: 10 }, align: { horizontal: 'center', wrapText: true }
+        font: { bold: true, size: 11 }, align: { horizontal: 'center', wrapText: true }
       });
       blokMerge(ws, startRow + 2, c1, startRow + 2, c2, o.Instansi || '', {
-        font: { size: 10 }, align: { horizontal: 'center', wrapText: true }
+        font: { bold: true, size: 11 }, align: { horizontal: 'center', vertical: 'top', wrapText: true }
       });
-      blokMerge(ws, startRow + 5, c1, startRow + 5, c2, o.Nama || '', {
-        font: { bold: true, underline: true, size: 10 }, align: { horizontal: 'center', wrapText: true }
+      blokMerge(ws, startRow + 4, c1, startRow + 4, c2, o.Nama || '', {
+        font: { bold: true, underline: true, size: 11 }, align: { horizontal: 'center', wrapText: true }
       });
-      blokMerge(ws, startRow + 6, c1, startRow + 6, c2, nip || '', {
-        font: { size: 10 }, align: { horizontal: 'center', wrapText: true }
+      blokMerge(ws, startRow + 5, c1, startRow + 5, c2, nip || '', {
+        font: { bold: true, size: 11 }, align: { horizontal: 'center', wrapText: true }
       });
     });
   }
@@ -434,7 +504,6 @@
     (R.M.area || []).forEach(function (a) { if (a.Petugas === nama) daftarArea(a.Area, a.Kategori); });
     rows.forEach(function (r) { if (r.oleh === nama) daftarArea(r.area, kategoriDari(r.area)); });
 
-    // Indeks catatan: key = area + '|' + tanggal (khusus milik petugas ini)
     var byKey = {};
     rows.forEach(function (r) {
       var milik = r.oleh ? r.oleh === nama : !!areaMap[r.area];
@@ -496,7 +565,6 @@
       var statusHari = 'kosong', ket = '-';
       if (aktifA.length > 0) {
         hariAktif++;
-        // tambahkan target tugas dari ruangan non-libur yang terlewat di hari aktif agar persentase jujur
         perArea.forEach(function (pa) {
           if (pa.hari[d].st === 'kosong') dayTotal += pa.tugas.length;
         });
@@ -535,43 +603,57 @@
     };
   }
 
-  function buatSheetRingkasan(wb, rekaps, ym) {
+  // Sheet RINGKASAN SEMUA bergaya resmi template.xlsx (Logo BPS + kop kotak + TTD rapat)
+  function buatSheetRingkasan(wb, rekaps, ym, logoId) {
     var p = ym.split('-');
     var labelBln = R.BULAN[+p[1] - 1].toUpperCase() + ' ' + p[0];
     var ws = wb.addWorksheet('RINGKASAN SEMUA', {
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
     });
     ws.pageSetup.margins = { left: 0.35, right: 0.35, top: 0.45, bottom: 0.45, header: 0.25, footer: 0.25 };
-    var widths = [5, 22, 19, 44, 11, 11, 15, 13, 12, 18];
-    widths.forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+    [6, 24, 20, 44, 11, 11, 15, 12, 12, 18].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
 
-    ws.getRow(1).height = 24; ws.getRow(2).height = 22; ws.getRow(3).height = 22;
-    blokMerge(ws, 1, 1, 2, 10, 'REKAPITULASI LAPORAN BULANAN PEMELIHARAAN HARIAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
-      font: { bold: true, size: 13, color: { argb: 'FFFFFFFF' } }, fill: 'FF0B5EA8', border: 'FF475569', align: { horizontal: 'center', wrapText: true }
+    ws.getRow(1).height = 12;
+    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 21;
+    ws.getRow(6).height = 33;
+
+    // Kop resmi: A2:C6 Logo BPS | D2:G5 Judul | H2:J5 Identitas | D6:J6 Subjudul
+    blokMerge(ws, 2, 1, 6, 3, '', { font: { bold: true }, border: true, align: { horizontal: 'center' } });
+    pasangLogoKotak(ws, logoId, 1, 3, 2, 6);
+    blokMerge(ws, 2, 4, 5, 7, 'REKAPITULASI LAPORAN BULANAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
+      font: { bold: true, size: 15 }, border: true, align: { horizontal: 'center', wrapText: true }
     });
-    blokMerge(ws, 3, 1, 3, 10, 'PERIODE: ' + labelBln, {
-      font: { bold: true, size: 11, color: { argb: 'FF0B5EA8' } }, fill: 'FFE8F2FC', border: true, align: { horizontal: 'center' }
+    var infoKanan = [
+      ['PERIODE', ': ' + labelBln],
+      ['PETUGAS', ': ' + rekaps.length + ' Orang'],
+      ['UNIT', ': Tim Kerja Umum'],
+      ['KOTA', ': ' + R.C.KOTA]
+    ];
+    infoKanan.forEach(function (it, idx) {
+      var rr = 2 + idx;
+      blokMerge(ws, rr, 8, rr, 8, it[0], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+      blokMerge(ws, rr, 9, rr, 10, it[1], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+    });
+    blokMerge(ws, 6, 4, 6, 10, 'REKAP KETUNTASAN KEGIATAN PER-PETUGAS', {
+      font: { bold: true, size: 14 }, border: true, align: { horizontal: 'center' }
     });
 
-    var hdr = ['No', 'Nama Petugas', 'NIK', 'Ruangan yang Dikerjakan', 'Hari Aktif', 'Hari Libur', 'Tugas Selesai', 'Ketuntasan', 'Bukti Foto', 'Keterangan'];
-    ws.getRow(5).height = 28;
+    var hdr = ['NO', 'NAMA PETUGAS', 'NIK', 'RUANGAN YANG DIKERJAKAN', 'HARI AKTIF', 'HARI LIBUR', 'TUGAS SELESAI', 'TUNTAS', 'BUKTI FOTO', 'KETERANGAN'];
+    ws.getRow(7).height = 28;
     hdr.forEach(function (h, i) {
-      gayaSel(ws.getCell(5, i + 1), {
-        font: { bold: true, size: 10, color: { argb: 'FFFFFFFF' } }, fill: 'FF1E3A5F', border: 'FF475569', align: { horizontal: 'center', wrapText: true }
-      });
-      ws.getCell(5, i + 1).value = h;
+      ws.getCell(7, i + 1).value = h;
+      gayaSel(ws.getCell(7, i + 1), { font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'center', wrapText: true } });
     });
 
     var sumAktif = 0, sumLibur = 0, sumDone = 0, sumTarget = 0, sumFoto = 0;
     rekaps.forEach(function (rk, idx) {
-      var r = 6 + idx;
-      var z = idx % 2 === 1 ? 'FFF8FAFC' : null;
+      var r = 8 + idx;
       var ruangStr = rk.areas.map(function (a) { return a.label; }).join(', ') || '-';
       var ket = rk.hariAktif === 0 ? 'Belum ada laporan' : (rk.pct >= 95 ? 'Sangat Baik' : (rk.pct >= 80 ? 'Baik' : 'Perlu Perhatian'));
       sumAktif += rk.hariAktif; sumLibur += rk.hariLibur;
       sumDone += rk.totDone; sumTarget += rk.totTarget; sumFoto += rk.totFoto;
 
-      ws.getRow(r).height = Math.max(24, Math.min(48, 16 + Math.ceil(ruangStr.length / 40) * 12));
+      ws.getRow(r).height = Math.max(24, Math.min(48, 14 + Math.ceil(ruangStr.length / 40) * 13));
       var vals = [
         idx + 1, rk.nama, rk.nik, ruangStr, rk.hariAktif, rk.hariLibur,
         rk.totTarget ? (rk.totDone + ' / ' + rk.totTarget) : '-',
@@ -581,209 +663,205 @@
       vals.forEach(function (v, ci) {
         var cell = ws.getCell(r, ci + 1);
         cell.value = v;
-        if (ci === 1) gayaSel(cell, { font: { bold: true }, fill: z, border: true, align: { horizontal: 'left', wrapText: true } });
-        else if (ci === 3) gayaSel(cell, { font: {}, fill: z, border: true, align: { horizontal: 'left', wrapText: true } });
+        if (ci === 1) gayaSel(cell, { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left', wrapText: true } });
+        else if (ci === 3) gayaSel(cell, { font: { size: 10.5 }, border: true, align: { horizontal: 'left', wrapText: true } });
         else if (ci === 7 && rk.totTarget) {
-          var isOk = rk.pct >= 95, isWarn = rk.pct >= 80 && rk.pct < 95;
-          gayaSel(cell, {
-            font: { bold: true, color: { argb: isOk ? 'FF15803D' : (isWarn ? 'FFB45309' : 'FFDC2626') } },
-            fill: isOk ? 'FFECFDF5' : (isWarn ? 'FFFFFBEB' : 'FFFEF2F2'),
-            border: true, align: { horizontal: 'center' }
-          });
+          gayaSel(cell, { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'center' } });
         } else {
-          gayaSel(cell, { font: {}, fill: z, border: true, align: { horizontal: 'center', wrapText: true } });
+          gayaSel(cell, { font: { size: 11 }, border: true, align: { horizontal: 'center', wrapText: true } });
         }
       });
     });
 
-    var rTot = 6 + rekaps.length;
+    var rTot = 8 + rekaps.length;
     var avgA = rekaps.length ? (Math.round((sumAktif / rekaps.length) * 10) / 10) : 0;
     var avgL = rekaps.length ? (Math.round((sumLibur / rekaps.length) * 10) / 10) : 0;
     var allPct = sumTarget ? (Math.round((sumDone / sumTarget) * 1000) / 10) + '%' : '-';
     ws.getRow(rTot).height = 24;
     blokMerge(ws, rTot, 1, rTot, 4, 'TOTAL / RATA-RATA KESELURUHAN', {
-      font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'left' }
+      font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'center' }
     });
-    [avgA + ' hari', avgL + ' hari', sumTarget ? (sumDone + ' / ' + sumTarget) : '-', allPct, sumFoto + ' foto', sumTarget ? 'Rekap Bulanan' : '-'].forEach(function (v, i) {
+    [avgA + ' hari', avgL + ' hari', sumTarget ? (sumDone + ' / ' + sumTarget) : '-', allPct, sumFoto + ' foto', sumTarget ? 'Tuntas' : '-'].forEach(function (v, i) {
       var cell = ws.getCell(rTot, 5 + i);
       cell.value = v;
-      gayaSel(cell, { font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'center' } });
+      gayaSel(cell, { font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'center' } });
     });
 
-    blokMerge(ws, rTot + 1, 1, rTot + 1, 10, '* Data direkap otomatis dari laporan harian masing-masing petugas pada aplikasi RAPIH1900.', {
-      font: { italic: true, size: 9, color: { argb: 'FF475569' } }, align: { horizontal: 'left' }
-    });
-    blokTtdRingkas(ws, rTot + 3, [[1, 3], [4, 6], [8, 10]], ym);
+    // Blok TTD rapat sejajar (A:C | D | E:G) persis proporsi template.xlsx
+    blokTtdTemplate(ws, rTot + 2, [[1, 3], [4, 4], [5, 7]], ym);
+    ws.pageSetup.printArea = 'A1:J' + (rTot + 8);
   }
 
-  function buatSheetMatriks(wb, rk, ym, dipakai) {
+  // Sheet MATRIKS per petugas: KLON LANGSUNG dari RUANG KERJA 1 di template.xlsx!
+  // -> Logo BPS, kop resmi, kolom 1..31, Keterangan merah, & blok TTD rapat 100% IDENTIK template!
+  function buatSheetMatriksDariTemplate(wb, src, rk, ym, dipakai) {
     var p = ym.split('-'), n = R.jmlHari(ym);
     var labelBln = R.BULAN[+p[1] - 1].toUpperCase() + ' ' + p[0];
-    var akhirKol = 2 + n + 3; // No, Ruangan, 1..n, Aktif, Libur, Tuntas
-    var ws = wb.addWorksheet(namaUnik(rk.nama, dipakai), {
-      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
-    });
-    ws.pageSetup.margins = { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
-    ws.getColumn(1).width = 4.5;
-    ws.getColumn(2).width = 25;
-    for (var d = 1; d <= n; d++) ws.getColumn(2 + d).width = 4.6;
-    ws.getColumn(2 + n + 1).width = 7.5;
-    ws.getColumn(2 + n + 2).width = 7.5;
-    ws.getColumn(2 + n + 3).width = 8.5;
+    var ws = klonSheet(wb, src);
+    ws.name = namaUnik(rk.nama, dipakai);
 
-    ws.getRow(1).height = 23; ws.getRow(2).height = 21; ws.getRow(3).height = 20;
-    blokMerge(ws, 1, 1, 2, akhirKol, 'REKAP BULANAN LAPORAN HARIAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
-      font: { bold: true, size: 13, color: { argb: 'FFFFFFFF' } }, fill: 'FF0B5EA8', border: 'FF475569', align: { horizontal: 'center', wrapText: true }
-    });
-
-    var mid1 = Math.min(12, Math.floor(akhirKol / 3));
-    var mid2 = Math.min(24, Math.floor((akhirKol * 2) / 3));
-    blokMerge(ws, 3, 1, 3, 2, 'NAMA PETUGAS', { font: { bold: true }, fill: 'FFF8FAFC', border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, 3, 3, mid1, rk.nama, { font: { bold: true }, border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, mid1 + 1, 3, mid1 + 3, 'NIK', { font: { bold: true }, fill: 'FFF8FAFC', border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, mid1 + 4, 3, mid2, rk.nik, { font: {}, border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, mid2 + 1, 3, mid2 + 3, 'BULAN', { font: { bold: true }, fill: 'FFF8FAFC', border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, mid2 + 4, 3, akhirKol, labelBln, { font: { bold: true }, border: true, align: { horizontal: 'left' } });
-
-    var hdrStyle = { font: { bold: true, size: 10, color: { argb: 'FFFFFFFF' } }, fill: 'FF1E3A5F', border: 'FF475569', align: { horizontal: 'center', wrapText: true } };
-    ws.getRow(5).height = 22; ws.getRow(6).height = 20;
-    blokMerge(ws, 5, 1, 6, 1, 'NO', hdrStyle);
-    blokMerge(ws, 5, 2, 6, 2, 'RUANGAN YANG DIKERJAKAN', hdrStyle);
-    blokMerge(ws, 5, 3, 5, 2 + n, 'TANGGAL (' + labelBln + ')', hdrStyle);
-    for (var d2 = 1; d2 <= n; d2++) {
-      ws.getCell(6, 2 + d2).value = d2;
-      gayaSel(ws.getCell(6, 2 + d2), hdrStyle);
+    var s = pindai(ws);
+    var jmlRuang = Math.max(1, rk.areas.length);
+    if (s.tugas.length && jmlRuang > s.tugas.length) {
+      tambahBaris(ws, s.tugas[s.tugas.length - 1], jmlRuang - s.tugas.length);
+      s = pindai(ws);
+    } else if (s.tugas.length && jmlRuang < s.tugas.length) {
+      hapusBaris(ws, s.tugas[jmlRuang], s.tugas.length - jmlRuang);
+      s = pindai(ws);
     }
-    blokMerge(ws, 5, 2 + n + 1, 6, 2 + n + 1, 'AKTIF', hdrStyle);
-    blokMerge(ws, 5, 2 + n + 2, 6, 2 + n + 2, 'LIBUR', hdrStyle);
-    blokMerge(ws, 5, 2 + n + 3, 6, 2 + n + 3, 'TUNTAS', hdrStyle);
 
-    rk.areas.forEach(function (pa, idx) {
-      var r = 7 + idx;
-      ws.getRow(r).height = 22;
-      ws.getCell(r, 1).value = idx + 1; gayaSel(ws.getCell(r, 1), { font: {}, border: true, align: { horizontal: 'center' } });
-      ws.getCell(r, 2).value = pa.label; gayaSel(ws.getCell(r, 2), { font: { bold: true }, border: true, align: { horizontal: 'left', wrapText: true } });
-      for (var d3 = 1; d3 <= n; d3++) {
-        var h = pa.hari[d3], c = ws.getCell(r, 2 + d3);
-        if (h.st === 'penuh') {
-          c.value = 'V';
-          gayaSel(c, { font: { bold: true, color: { argb: 'FF15803D' } }, fill: 'FFECFDF5', border: true, align: { horizontal: 'center' } });
-        } else if (h.st === 'libur') {
-          c.value = 'X';
-          gayaSel(c, { font: { bold: true, color: { argb: 'FFDC2626' } }, fill: 'FFFEF2F2', border: true, align: { horizontal: 'center' } });
-        } else if (h.st === 'sebagian') {
-          c.value = h.done + '/' + h.total;
-          gayaSel(c, { font: { bold: true, size: 9, color: { argb: 'FFB45309' } }, fill: 'FFFFFBEB', border: true, align: { horizontal: 'center' } });
-        } else {
-          c.value = null;
-          gayaSel(c, { font: {}, border: true, align: { horizontal: 'center' } });
+    // Kop & Identitas (sama persis posisi template.xlsx)
+    ws.getCell(2, 4).value = 'REKAPITULASI CHECKLIST KEBERSIHAN HARIAN\nPPPK BPS PROVINSI KEPULAUAN BANGKA BELITUNG';
+    ws.getCell(6, 4).value = 'REKAP KETUNTASAN KEGIATAN PER-HARI';
+    ws.getCell(7, 2).value = 'RUANGAN YANG DIKERJAKAN';
+    ws.getCell(7, 3).value = 'RINGKASAN KEGIATAN';
+    ws.getCell(7, 4).value = labelBln;
+
+    // Isi blok identitas kanan atas (NAMA / NIK / RUANG / BULAN)
+    var lc = kolLabel(ws);
+    ws.getCell(4, lc).value = 'RUANG';
+    ws.getCell(5, lc).value = 'BULAN';
+    for (var rr = 2; rr <= 5; rr++) {
+      for (var cc = 20; cc <= 40; cc++) {
+        if (ws.getCell(rr, cc).value === ':') {
+          ws.getCell(rr, cc + 1).value = rr === 2 ? rk.nama : (rr === 3 ? rk.nik : (rr === 4 ? rk.areas.length + ' Ruangan' : labelBln));
+          break;
         }
       }
+    }
+
+    // Tanggal 1..n
+    for (var d = 1; d <= 31; d++) ws.getCell(8, 3 + d).value = d <= n ? d : null;
+
+    // Isi baris ruangan
+    s.tugas.forEach(function (r, idx) {
+      if (idx >= rk.areas.length) {
+        ws.getCell(r, 1).value = null; ws.getCell(r, 2).value = null; ws.getCell(r, 3).value = null;
+        for (var d0 = 1; d0 <= 31; d0++) ws.getCell(r, 3 + d0).value = null;
+        return;
+      }
+      var pa = rk.areas[idx];
       var pctA = pa.total > 0 ? Math.round((pa.done / pa.total) * 100) + '%' : '-';
-      ws.getCell(r, 2 + n + 1).value = pa.aktif; gayaSel(ws.getCell(r, 2 + n + 1), { font: {}, border: true, align: { horizontal: 'center' } });
-      ws.getCell(r, 2 + n + 2).value = pa.libur; gayaSel(ws.getCell(r, 2 + n + 2), { font: {}, border: true, align: { horizontal: 'center' } });
-      ws.getCell(r, 2 + n + 3).value = pctA; gayaSel(ws.getCell(r, 2 + n + 3), {
-        font: { bold: true, color: { argb: pa.total ? 'FF15803D' : 'FF64748B' } },
-        fill: pa.total ? 'FFECFDF5' : null, border: true, align: { horizontal: 'center' }
-      });
-    });
-
-    ['PARAF PETUGAS', 'PARAF PENGAWAS'].forEach(function (lbl, off) {
-      var r = 7 + rk.areas.length + off;
-      ws.getRow(r).height = 21;
-      blokMerge(ws, r, 1, r, 2, lbl, { font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'left' } });
-      rk.hari.forEach(function (h) {
-        var c = ws.getCell(r, 2 + h.d);
-        if (h.status === 'penuh' || h.status === 'sebagian') {
-          c.value = 'V';
-          gayaSel(c, { font: { bold: true, color: { argb: 'FF15803D' } }, fill: 'FFECFDF5', border: true, align: { horizontal: 'center' } });
-        } else if (h.status === 'libur') {
-          c.value = 'X';
-          gayaSel(c, { font: { bold: true, color: { argb: 'FFDC2626' } }, fill: 'FFFEF2F2', border: true, align: { horizontal: 'center' } });
-        } else {
-          c.value = null;
-          gayaSel(c, { font: {}, border: true, align: { horizontal: 'center' } });
+      ws.getCell(r, 1).value = idx + 1;
+      ws.getCell(r, 2).value = pa.label;
+      ws.getCell(r, 3).value = pa.tugas.length + ' pekerjaan · ' + pa.aktif + ' hari aktif' + (pa.total ? ' (' + pctA + ')' : '');
+      for (var d1 = 1; d1 <= 31; d1++) {
+        var val = null;
+        if (d1 <= n) {
+          var h = pa.hari[d1];
+          val = h.st === 'penuh' ? 'V' : (h.st === 'libur' ? 'X' : (h.st === 'sebagian' ? (h.done + '/' + h.total) : null));
         }
-      });
-      [rk.hariAktif, rk.hariLibur, rk.totTarget ? rk.pct + '%' : '-'].forEach(function (v, i) {
-        var c = ws.getCell(r, 2 + n + 1 + i);
-        c.value = v;
-        gayaSel(c, { font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'center' } });
-      });
+        var dc = ws.getCell(r, 3 + d1);
+        dc.value = val;
+        if (typeof val === 'string' && val.indexOf('/') >= 0) {
+          dc.font = Object.assign({}, dc.font || {}, { name: 'Calibri', size: 10, bold: true });
+        }
+      }
     });
 
-    var rKet = 7 + rk.areas.length + 3;
-    blokMerge(ws, rKet, 1, rKet, akhirKol, 'Keterangan:  V = Semua pekerjaan ruangan selesai 100%  |  angka (mis. 11/14) = Sebagian selesai  |  X = Libur', {
-      font: { italic: true, size: 9, color: { argb: 'FF475569' } }, align: { horizontal: 'left' }
-    });
+    // Paraf petugas & pengawas otomatis
+    function parafHari(d) {
+      var h = rk.hari[d - 1];
+      if (!h) return null;
+      return (h.status === 'penuh' || h.status === 'sebagian') ? 'V' : (h.status === 'libur' ? 'X' : null);
+    }
+    if (s.petugas) for (var dp = 1; dp <= 31; dp++) ws.getCell(s.petugas, 3 + dp).value = dp <= n ? parafHari(dp) : null;
+    if (s.pengawas) for (var dg = 1; dg <= 31; dg++) ws.getCell(s.pengawas, 3 + dg).value = dg <= n ? parafHari(dg) : null;
 
-    var sepertiga = Math.floor(akhirKol / 3);
-    blokTtdRingkas(ws, rKet + 2, [[1, sepertiga - 1], [sepertiga + 2, sepertiga * 2], [sepertiga * 2 + 3, akhirKol]], ym);
+    // Perbarui judul Keterangan + tanggal TTD + 3 Pejabat (jarak rapat bawaan template!)
+    var nx = new Date(+p[0], +p[1], 1);
+    var barisTtdAkhir = ws.rowCount;
+    for (var f = (s.pengawas || s.akhir) + 1; f <= ws.rowCount; f++) {
+      var v = ws.getCell(f, 1).value;
+      if (typeof v === 'string' && v.trim().toUpperCase().indexOf('KETERANGAN') === 0) {
+        ws.getCell(f, 1).value = 'KETERANGAN & JADWAL KONTROL HARIAN';
+      } else if (typeof v === 'string' && v.indexOf(R.C.KOTA) === 0) {
+        ws.getCell(f, 1).value = R.C.KOTA + ', 1 ' + R.BULAN[nx.getMonth()] + ' ' + nx.getFullYear();
+        isiPejabat(ws, f + 1);
+        barisTtdAkhir = f + 6;
+        break;
+      }
+    }
+
+    // Rapikan kop, trim ke n hari, border penuh, posisi logo 2,95 cm, font Calibri!
+    if (ws.pageSetup) ws.pageSetup.printArea = 'A1:AH' + barisTtdAkhir;
+    rapikan(ws, n);
   }
 
-  function buatSheetLogHarian(wb, rk, ym, dipakai) {
+  // Sheet LOG HARIAN per petugas bergaya resmi template.xlsx (Logo BPS + kop kotak + Keterangan merah + TTD rapat)
+  function buatSheetLogHarian(wb, rk, ym, dipakai, logoId) {
     var p = ym.split('-');
     var labelBln = R.BULAN[+p[1] - 1].toUpperCase() + ' ' + p[0];
     var blnPendek = BLN_PENDEK[+p[1] - 1];
     var ws = wb.addWorksheet(namaUnik(rk.nama, dipakai), {
       pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
     });
-    ws.pageSetup.margins = { left: 0.35, right: 0.35, top: 0.45, bottom: 0.45, header: 0.25, footer: 0.25 };
-    [5, 22, 40, 15, 13, 11, 30].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+    ws.pageSetup.margins = { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
+    [6, 26, 40, 15, 14, 12, 30].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
 
-    ws.getRow(1).height = 23; ws.getRow(2).height = 21; ws.getRow(3).height = 20;
-    blokMerge(ws, 1, 1, 2, 7, 'LAPORAN BULANAN KEGIATAN PEMELIHARAAN HARIAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
-      font: { bold: true, size: 13, color: { argb: 'FFFFFFFF' } }, fill: 'FF0B5EA8', border: 'FF475569', align: { horizontal: 'center', wrapText: true }
+    ws.getRow(1).height = 12;
+    for (var hr = 2; hr <= 5; hr++) ws.getRow(hr).height = 21;
+    ws.getRow(6).height = 33;
+
+    // Kop resmi: A2:B6 Logo BPS | C2:E5 Judul | F2:G5 Identitas | C6:G6 Subjudul
+    blokMerge(ws, 2, 1, 6, 2, '', { font: { bold: true }, border: true, align: { horizontal: 'center' } });
+    pasangLogoKotak(ws, logoId, 1, 2, 2, 6);
+    blokMerge(ws, 2, 3, 5, 5, 'REKAP LAPORAN HARIAN PPPK\nBPS PROVINSI KEPULAUAN BANGKA BELITUNG', {
+      font: { bold: true, size: 14 }, border: true, align: { horizontal: 'center', wrapText: true }
     });
-    blokMerge(ws, 3, 1, 3, 2, 'Nama Petugas', { font: { bold: true }, fill: 'FFF8FAFC', border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, 3, 3, 3, rk.nama + '  (NIK: ' + rk.nik + ')', { font: { bold: true }, border: true, align: { horizontal: 'left', wrapText: true } });
-    blokMerge(ws, 3, 4, 3, 4, 'Bulan', { font: { bold: true }, fill: 'FFF8FAFC', border: true, align: { horizontal: 'left' } });
-    blokMerge(ws, 3, 5, 3, 7, labelBln, { font: { bold: true }, border: true, align: { horizontal: 'left' } });
+    var info = [
+      ['NAMA', ': ' + rk.nama],
+      ['NIK', ': ' + rk.nik],
+      ['RUANG', ': ' + rk.areas.length + ' Ruangan'],
+      ['BULAN', ': ' + labelBln]
+    ];
+    info.forEach(function (it, idx) {
+      var rr = 2 + idx;
+      blokMerge(ws, rr, 6, rr, 6, it[0], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+      blokMerge(ws, rr, 7, rr, 7, it[1], { font: { bold: true, size: 11 }, border: true, align: { horizontal: 'left' } });
+    });
+    blokMerge(ws, 6, 3, 6, 7, 'REKAP KETUNTASAN KEGIATAN PER-HARI', {
+      font: { bold: true, size: 13 }, border: true, align: { horizontal: 'center' }
+    });
 
-    var hdr = ['No', 'Hari, Tanggal', 'Ruangan yang Dikerjakan', 'Tugas Selesai', 'Status', 'Bukti Foto', 'Keterangan'];
-    ws.getRow(5).height = 26;
+    var hdr = ['NO', 'HARI, TANGGAL', 'RUANGAN YANG DIKERJAKAN', 'TUGAS SELESAI', 'STATUS', 'BUKTI FOTO', 'KETERANGAN'];
+    ws.getRow(7).height = 26;
     hdr.forEach(function (h, i) {
-      ws.getCell(5, i + 1).value = h;
-      gayaSel(ws.getCell(5, i + 1), {
-        font: { bold: true, size: 10, color: { argb: 'FFFFFFFF' } }, fill: 'FF1E3A5F', border: 'FF475569', align: { horizontal: 'center', wrapText: true }
-      });
+      ws.getCell(7, i + 1).value = h;
+      gayaSel(ws.getCell(7, i + 1), { font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'center', wrapText: true } });
     });
 
     rk.hari.forEach(function (h, idx) {
-      var r = 6 + idx;
+      var r = 8 + idx;
       var dt = new Date(+p[0], +p[1] - 1, h.d);
       var tglTeks = HARI_ID[dt.getDay()] + ', ' + R.pad(h.d) + ' ' + blnPendek + ' ' + p[0];
-      var z = idx % 2 === 1 ? 'FFF8FAFC' : null;
       var pctH = h.total ? Math.round((h.done / h.total) * 100) : 0;
       var progTeks = h.status === 'penuh' || h.status === 'sebagian' ? (h.done + ' / ' + h.total + ' (' + pctH + '%)') : '-';
-      var stTeks = h.status === 'penuh' ? 'Selesai (V)' : (h.status === 'sebagian' ? 'Sebagian' : (h.status === 'libur' ? 'Libur (X)' : '-'));
+      var stTeks = h.status === 'penuh' ? 'V (Selesai)' : (h.status === 'sebagian' ? 'Sebagian' : (h.status === 'libur' ? 'X (Libur)' : '-'));
       var fotoTeks = h.foto > 0 ? (h.foto + ' foto') : '-';
 
       var maxLen = Math.max(h.ruangan.length / 36, h.ket.length / 28);
       ws.getRow(r).height = Math.max(20, Math.min(46, 12 + Math.ceil(maxLen || 1) * 12));
 
-      ws.getCell(r, 1).value = h.d; gayaSel(ws.getCell(r, 1), { font: {}, fill: z, border: true, align: { horizontal: 'center' } });
-      ws.getCell(r, 2).value = tglTeks; gayaSel(ws.getCell(r, 2), { font: {}, fill: z, border: true, align: { horizontal: 'left' } });
-      ws.getCell(r, 3).value = h.ruangan || '-'; gayaSel(ws.getCell(r, 3), { font: {}, fill: z, border: true, align: { horizontal: h.ruangan ? 'left' : 'center', wrapText: true } });
-      ws.getCell(r, 4).value = progTeks;
-      gayaSel(ws.getCell(r, 4), h.status === 'sebagian'
-        ? { font: { bold: true, color: { argb: 'FFB45309' } }, fill: 'FFFFFBEB', border: true, align: { horizontal: 'center' } }
-        : { font: {}, fill: z, border: true, align: { horizontal: 'center' } });
+      ws.getCell(r, 1).value = h.d; gayaSel(ws.getCell(r, 1), { font: { size: 10.5 }, border: true, align: { horizontal: 'center' } });
+      ws.getCell(r, 2).value = tglTeks; gayaSel(ws.getCell(r, 2), { font: { size: 10.5 }, border: true, align: { horizontal: 'left' } });
+      ws.getCell(r, 3).value = h.ruangan || '-'; gayaSel(ws.getCell(r, 3), { font: { size: 10.5 }, border: true, align: { horizontal: h.ruangan ? 'left' : 'center', wrapText: true } });
+      ws.getCell(r, 4).value = progTeks; gayaSel(ws.getCell(r, 4), { font: { size: 10.5, bold: h.status === 'sebagian' }, border: true, align: { horizontal: 'center' } });
 
       ws.getCell(r, 5).value = stTeks;
-      if (h.status === 'penuh') gayaSel(ws.getCell(r, 5), { font: { bold: true, color: { argb: 'FF15803D' } }, fill: 'FFECFDF5', border: true, align: { horizontal: 'center' } });
-      else if (h.status === 'libur') gayaSel(ws.getCell(r, 5), { font: { bold: true, color: { argb: 'FFDC2626' } }, fill: 'FFFEF2F2', border: true, align: { horizontal: 'center' } });
-      else if (h.status === 'sebagian') gayaSel(ws.getCell(r, 5), { font: { bold: true, color: { argb: 'FFB45309' } }, fill: 'FFFFFBEB', border: true, align: { horizontal: 'center' } });
-      else gayaSel(ws.getCell(r, 5), { font: { color: { argb: 'FF94A3B8' } }, fill: z, border: true, align: { horizontal: 'center' } });
+      if (h.status === 'penuh') gayaSel(ws.getCell(r, 5), { font: { bold: true, size: 10.5, color: { argb: 'FF15803D' } }, border: true, align: { horizontal: 'center' } });
+      else if (h.status === 'libur') gayaSel(ws.getCell(r, 5), { font: { bold: true, size: 10.5, color: { argb: 'FFDC2626' } }, border: true, align: { horizontal: 'center' } });
+      else if (h.status === 'sebagian') gayaSel(ws.getCell(r, 5), { font: { bold: true, size: 10.5, color: { argb: 'FFB45309' } }, border: true, align: { horizontal: 'center' } });
+      else gayaSel(ws.getCell(r, 5), { font: { size: 10.5, color: { argb: 'FF64748B' } }, border: true, align: { horizontal: 'center' } });
 
-      ws.getCell(r, 6).value = fotoTeks; gayaSel(ws.getCell(r, 6), { font: {}, fill: z, border: true, align: { horizontal: 'center' } });
-      ws.getCell(r, 7).value = h.ket; gayaSel(ws.getCell(r, 7), { font: {}, fill: z, border: true, align: { horizontal: h.ket === '-' ? 'center' : 'left', wrapText: true } });
+      ws.getCell(r, 6).value = fotoTeks; gayaSel(ws.getCell(r, 6), { font: { size: 10.5 }, border: true, align: { horizontal: 'center' } });
+      ws.getCell(r, 7).value = h.ket; gayaSel(ws.getCell(r, 7), { font: { size: 10.5 }, border: true, align: { horizontal: h.ket === '-' ? 'center' : 'left', wrapText: true } });
     });
 
-    var rSum = 6 + rk.hari.length;
+    var rSum = 8 + rk.hari.length;
     ws.getRow(rSum).height = 24;
     blokMerge(ws, rSum, 1, rSum, 3, 'REKAP ' + labelBln + ':  ' + rk.hariAktif + ' Hari Kerja  |  ' + rk.hariLibur + ' Hari Libur', {
-      font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'left' }
+      font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'left' }
     });
     var sumVals = [
       rk.totTarget ? (rk.totDone + ' / ' + rk.totTarget) : '-',
@@ -794,16 +872,23 @@
     sumVals.forEach(function (v, i) {
       var c = ws.getCell(rSum, 4 + i);
       c.value = v;
-      gayaSel(c, { font: { bold: true }, fill: 'FFE8F2FC', border: 'FF475569', align: { horizontal: 'center' } });
+      gayaSel(c, { font: { bold: true, size: 11 }, fill: 'FFF1F5F9', border: true, align: { horizontal: 'center' } });
     });
 
-    blokTtdRingkas(ws, rSum + 2, [[1, 2], [3, 4], [5, 7]], ym);
+    // Keterangan merah + TTD rapat berdampingan persis template.xlsx (A:B | C | D:F)
+    blokKeteranganResmi(ws, rSum + 2, 3, 'KETERANGAN & JADWAL KONTROL');
+    blokTtdTemplate(ws, rSum + 9, [[1, 2], [3, 3], [4, 6]], ym);
+    ws.pageSetup.printArea = 'A1:G' + (rSum + 15);
   }
 
   function buatExcelRingkas(ym, petugas, mode) {
-    return R.apiGet({ action: 'bulan', ym: ym }).then(function (hasil) {
-      if (hasil && hasil.ok === false) throw new Error(hasil.error || 'Gagal memuat data bulanan');
-      var rows = (hasil && hasil.rows) || [];
+    var wb = new ExcelJS.Workbook();
+    return Promise.all([
+      fetch(R.C.TEMPLATE).then(function (r) { if (!r.ok) throw new Error('template.xlsx tidak ditemukan'); return r.arrayBuffer(); }),
+      R.apiGet({ action: 'bulan', ym: ym })
+    ]).then(function (hasil) {
+      if (hasil[1] && hasil[1].ok === false) throw new Error(hasil[1].error || 'Gagal memuat data bulanan');
+      var rows = (hasil[1] && hasil[1].rows) || [];
       var daftar = [];
       if (petugas) {
         daftar = [petugas];
@@ -813,26 +898,34 @@
       }
       if (!daftar.length) throw new Error('Belum ada data petugas untuk direkap');
 
-      var rekaps = daftar.map(function (nm) { return hitungRekapPetugas(nm, rows, ym); });
-      var wb = new ExcelJS.Workbook();
-      var dipakai = {};
-      if (!petugas) {
-        buatSheetRingkasan(wb, rekaps, ym);
-        dipakai['RINGKASAN SEMUA'] = 1;
-      }
-      rekaps.forEach(function (rk) {
-        if (mode === 'matriks') buatSheetMatriks(wb, rk, ym, dipakai);
-        else buatSheetLogHarian(wb, rk, ym, dipakai);
-      });
+      return wb.xlsx.load(hasil[0]).then(function () {
+        var rekaps = daftar.map(function (nm) { return hitungRekapPetugas(nm, rows, ym); });
+        var tplSheets = wb.worksheets.slice();
+        var src = tplSheets.filter(function (w) { return kunci(namaArea(w)) === 'RUANG KERJA 1'; })[0] || tplSheets[0];
+        var imgs = src && src.getImages ? src.getImages() : [];
+        var logoId = imgs.length ? imgs[0].imageId : null;
 
-      return wb.xlsx.writeBuffer().then(function (buffer) {
-        var p = ym.split('-');
-        var awalan = mode === 'matriks' ? 'REKAP_MATRIKS_PPPK_' : 'REKAP_LOG_HARIAN_PPPK_';
-        return {
-          buffer: buffer,
-          nama: awalan + R.BULAN[+p[1] - 1].toUpperCase() + '_' + p[0] + (petugas ? '_' + petugas.replace(/\s+/g, '_') : '') + '.xlsx'
-        };
+        var dipakai = {};
+        if (!petugas) {
+          buatSheetRingkasan(wb, rekaps, ym, logoId);
+          dipakai['RINGKASAN SEMUA'] = 1;
+        }
+        rekaps.forEach(function (rk) {
+          if (mode === 'matriks') buatSheetMatriksDariTemplate(wb, src, rk, ym, dipakai);
+          else buatSheetLogHarian(wb, rk, ym, dipakai, logoId);
+        });
+
+        // Buang semua sheet bawaan template.xlsx agar tersisa hanya hasil rekap
+        tplSheets.forEach(function (ws) { wb.removeWorksheet(ws.id); });
+        return wb.xlsx.writeBuffer();
       });
+    }).then(function (buffer) {
+      var p = ym.split('-');
+      var awalan = mode === 'matriks' ? 'REKAP_MATRIKS_PPPK_' : 'REKAP_LOG_HARIAN_PPPK_';
+      return {
+        buffer: buffer,
+        nama: awalan + R.BULAN[+p[1] - 1].toUpperCase() + '_' + p[0] + (petugas ? '_' + petugas.replace(/\s+/g, '_') : '') + '.xlsx'
+      };
     });
   }
 
