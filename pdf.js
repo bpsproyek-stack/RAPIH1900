@@ -33,17 +33,19 @@
     });
   }
 
-  // Kop resmi BPS (A4 Landscape: lebar cetak 277 mm, margin 10 mm) -> persis proporsi template.xlsx
-  function gambarKop(doc, logo, judulBaris1, judulBaris2, subJudul, infoRows) {
-    var M = 10, Y = 10;
-    var W_LOGO = 78, W_JUDUL = 131, W_INFO = 68;   // 78 + 131 + 68 = 277 mm
-    var H_ATAS = 20, H_SUB = 8;                     // total kop = 28 mm (y: 10..38)
+  // Kop resmi BPS (A4 Landscape: lebar cetak 281 mm, margin 8 mm) -> persis proporsi template.xlsx
+  function gambarKop(doc, logo, judulBaris1, judulBaris2, subJudul, infoRows, logoW) {
+    var M = 8, Y = 8;
+    var W_INFO = 70;
+    var W_LOGO = logoW || 78;
+    var W_JUDUL = 281 - W_LOGO - W_INFO;            // total selalu 281 mm
+    var H_ATAS = 20, H_SUB = 8;                     // total kop = 28 mm (y: 8..36)
 
     doc.setDrawColor(0);
     doc.setTextColor(0);
     doc.setLineWidth(0.25);
 
-    // 1) Kotak Logo BPS kiri (78 x 28 mm)
+    // 1) Kotak Logo BPS kiri
     doc.rect(M, Y, W_LOGO, H_ATAS + H_SUB);
     if (logo && logo.dataUrl) {
       var rasio = logo.w / logo.h;
@@ -56,20 +58,21 @@
       doc.text('BPS PROVINSI KEP.\nBANGKA BELITUNG', M + W_LOGO / 2, Y + 13, { align: 'center' });
     }
 
-    // 2) Kotak Judul Tengah (131 x 20 mm)
+    // 2) Kotak Judul Tengah
     var xJ = M + W_LOGO;
     doc.rect(xJ, Y, W_JUDUL, H_ATAS);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(judulBaris1.length > 48 ? 10 : 11.5);
+    var fsJudul = judulBaris1.length > 60 ? 8.8 : (judulBaris1.length > 42 ? 10 : 11.2);
+    doc.setFontSize(fsJudul);
     var barisJudul = doc.splitTextToSize(judulBaris1, W_JUDUL - 6);
-    var yT = barisJudul.length > 1 ? Y + 6.5 : Y + 8.5;
+    var yT = barisJudul.length >= 3 ? Y + 5.2 : (barisJudul.length === 2 ? Y + 6.5 : Y + 8.5);
     doc.text(barisJudul, xJ + W_JUDUL / 2, yT, { align: 'center' });
     if (judulBaris2) {
-      doc.setFontSize(9.5);
-      doc.text(judulBaris2, xJ + W_JUDUL / 2, Y + H_ATAS - 4.2, { align: 'center' });
+      doc.setFontSize(barisJudul.length >= 3 ? 8.5 : 9.2);
+      doc.text(judulBaris2, xJ + W_JUDUL / 2, Y + H_ATAS - 3.6, { align: 'center' });
     }
 
-    // 3) Kotak Identitas Kanan (68 x 20 mm, 4 baris x 5 mm)
+    // 3) Kotak Identitas Kanan (70 x 20 mm, 4 baris x 5 mm)
     var xI = xJ + W_JUDUL;
     var rowH = H_ATAS / 4;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
@@ -84,17 +87,17 @@
       doc.text(valTeks, xI + 18, ry + 3.6);
     }
 
-    // 4) Subjudul baris 6 (199 x 8 mm)
+    // 4) Subjudul baris 6 (sejajar penuh dengan kolom kanan tabel)
     doc.rect(xJ, Y + H_ATAS, W_JUDUL + W_INFO, H_SUB);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
     doc.text(subJudul, xJ + (W_JUDUL + W_INFO) / 2, Y + H_ATAS + 5.3, { align: 'center' });
 
-    return Y + H_ATAS + H_SUB;   // 38 mm -> tabel mulai tepat menempel di kop
+    return Y + H_ATAS + H_SUB;   // 36 mm -> tabel mulai tepat menempel di kop
   }
 
   // Kotak Keterangan merah (#FF0000) + Blok TTD 3 pejabat rapat (persis proporsi template.xlsx)
   function gambarKeteranganDanTtd(doc, yStart, ym, judulKet) {
-    var M = 10, pageH = doc.internal.pageSize.getHeight();
+    var M = 8, pageH = doc.internal.pageSize.getHeight();
     var y = yStart + 4;
     var butuhTinggi = 64;   // 24 mm keterangan + 5 mm jarak + 35 mm TTD
     if (y + butuhTinggi > pageH - 8) {
@@ -215,7 +218,7 @@
 
     doc.autoTable({
       startY: startY,
-      margin: { left: 10, right: 10, top: 10, bottom: 10 },
+      margin: { left: 8, right: 8, top: 8, bottom: 8 },
       theme: 'grid',
       head: [['NO', 'HARI, TANGGAL', 'RUANGAN', 'PEKERJAAN YANG DILAKUKAN', 'JUMLAH & FOTO']],
       body: body,
@@ -225,7 +228,7 @@
         0: { cellWidth: 11, halign: 'center' },
         1: { cellWidth: 38, halign: 'left' },
         2: { cellWidth: 44, halign: 'left' },
-        3: { cellWidth: 142, halign: 'left' },
+        3: { cellWidth: 146, halign: 'left' },
         4: { cellWidth: 42, halign: 'center' }
       }
     });
@@ -247,17 +250,19 @@
         ['NIK', rk.nik],
         ['RUANG', rk.areas.length + ' Ruangan'],
         ['BULAN', labelBln]
-      ]
+      ],
+      94
     );
 
     var head1 = [
-      { content: 'NO', rowSpan: 2 },
+      { content: 'NO', rowSpan: 2, styles: { cellPadding: { top: 1.5, bottom: 1.5, left: 0.6, right: 0.6 } } },
       { content: 'RUANGAN YANG DIKERJAKAN', rowSpan: 2 },
       { content: 'RINGKASAN LAPORAN', rowSpan: 2 },
       { content: labelBln, colSpan: n }
     ];
     var head2 = [];
-    for (var d = 1; d <= n; d++) head2.push(String(d));
+    var dayHeadStyle = { fontSize: 7.5, cellPadding: { top: 1.5, bottom: 1.5, left: 0.25, right: 0.25 }, halign: 'center' };
+    for (var d = 1; d <= n; d++) head2.push({ content: String(d), styles: dayHeadStyle });
 
     var body = [];
     if (!rk.areas.length) {
@@ -286,17 +291,19 @@
       body.push(prow);
     });
 
-    var dayW = (277 - 115) / n;
+    var dayW = (281 - 94) / n;   // >= 6.03 mm per kolom hari (31 hari) agar angka 10..31 selalu 1 baris lega
     var colStyles = {
-      0: { cellWidth: 9, halign: 'center' },
-      1: { cellWidth: 52, halign: 'left' },
-      2: { cellWidth: 54, halign: 'left' }
+      0: { cellWidth: 8, halign: 'center', cellPadding: { top: 1.6, bottom: 1.6, left: 0.6, right: 0.6 } },
+      1: { cellWidth: 44, halign: 'left' },
+      2: { cellWidth: 42, halign: 'left' }
     };
-    for (var c = 0; c < n; c++) colStyles[3 + c] = { cellWidth: dayW, halign: 'center', cellPadding: 1 };
+    for (var c = 0; c < n; c++) {
+      colStyles[3 + c] = { cellWidth: dayW, halign: 'center', fontSize: 7.5, cellPadding: { top: 1.6, bottom: 1.6, left: 0.25, right: 0.25 } };
+    }
 
     doc.autoTable({
       startY: startY,
-      margin: { left: 10, right: 10, top: 10, bottom: 10 },
+      margin: { left: 8, right: 8, top: 8, bottom: 8 },
       theme: 'grid',
       head: [head1, head2],
       body: body,
@@ -314,13 +321,15 @@
     var labelBln = R.BULAN[+p[1] - 1].toUpperCase() + ' ' + p[0];
     if (!rk.areas.length) throw new Error('Belum ada ruangan untuk ' + rk.nama);
 
-    var dayW = (277 - 115) / n;
+    var dayW = (281 - 94) / n;   // >= 6.03 mm per kolom hari (31 hari) agar angka 10..31 selalu 1 baris lega
     var colStyles = {
-      0: { cellWidth: 9, halign: 'center' },
-      1: { cellWidth: 56, halign: 'left' },
-      2: { cellWidth: 50, halign: 'left' }
+      0: { cellWidth: 8, halign: 'center', cellPadding: { top: 1.4, bottom: 1.4, left: 0.6, right: 0.6 } },
+      1: { cellWidth: 47, halign: 'left' },
+      2: { cellWidth: 39, halign: 'left' }
     };
-    for (var c = 0; c < n; c++) colStyles[3 + c] = { cellWidth: dayW, halign: 'center', cellPadding: 1 };
+    for (var c = 0; c < n; c++) {
+      colStyles[3 + c] = { cellWidth: dayW, halign: 'center', fontSize: 7.5, cellPadding: { top: 1.4, bottom: 1.4, left: 0.25, right: 0.25 } };
+    }
 
     rk.areas.forEach(function (pa, aIdx) {
       if (aIdx > 0) doc.addPage();
@@ -334,17 +343,19 @@
           ['NIK', rk.nik],
           ['RUANG', pa.label],
           ['BULAN', labelBln]
-        ]
+        ],
+        94
       );
 
       var head1 = [
-        { content: 'NO', rowSpan: 2 },
+        { content: 'NO', rowSpan: 2, styles: { cellPadding: { top: 1.5, bottom: 1.5, left: 0.6, right: 0.6 } } },
         { content: 'JENIS PEKERJAAN', rowSpan: 2 },
         { content: 'STANDARD KEBERSIHAN', rowSpan: 2 },
         { content: labelBln, colSpan: n }
       ];
       var head2 = [];
-      for (var d = 1; d <= n; d++) head2.push(String(d));
+      var dayHeadStyle = { fontSize: 7.5, cellPadding: { top: 1.5, bottom: 1.5, left: 0.25, right: 0.25 }, halign: 'center' };
+      for (var d = 1; d <= n; d++) head2.push({ content: String(d), styles: dayHeadStyle });
 
       var body = [];
       pa.tugas.forEach(function (t, ti) {
@@ -373,7 +384,7 @@
 
       doc.autoTable({
         startY: startY,
-        margin: { left: 10, right: 10, top: 10, bottom: 10 },
+        margin: { left: 8, right: 8, top: 8, bottom: 8 },
         theme: 'grid',
         head: [head1, head2],
         body: body,
@@ -429,7 +440,7 @@
 
     doc.autoTable({
       startY: startY,
-      margin: { left: 10, right: 10, top: 10, bottom: 10 },
+      margin: { left: 8, right: 8, top: 8, bottom: 8 },
       theme: 'grid',
       head: [['NO', 'NAMA PETUGAS', 'NIK', 'RUANGAN YANG DILAPORKAN', 'HARI MELAPOR', 'HARI LIBUR', 'TOTAL KEGIATAN', 'BUKTI FOTO']],
       body: body,
@@ -439,7 +450,7 @@
         0: { cellWidth: 10, halign: 'center' },
         1: { cellWidth: 38, halign: 'left' },
         2: { cellWidth: 36, halign: 'center' },
-        3: { cellWidth: 97, halign: 'left' },
+        3: { cellWidth: 101, halign: 'left' },
         4: { cellWidth: 24, halign: 'center' },
         5: { cellWidth: 20, halign: 'center' },
         6: { cellWidth: 28, halign: 'center' },
@@ -451,7 +462,7 @@
     var y = doc.lastAutoTable.finalY + 7;
     var pageH = doc.internal.pageSize.getHeight();
     if (y + 38 > pageH - 8) { doc.addPage(); y = 16; }
-    var M = 10, colW = 62;
+    var M = 8, colW = 62;
     var nx = new Date(+p[0], +p[1], 1);
     var tglTtd = R.C.KOTA + ', 1 ' + R.BULAN[nx.getMonth()] + ' ' + nx.getFullYear();
     var pj = (R.M.pejabat || []).slice(0, 3);
