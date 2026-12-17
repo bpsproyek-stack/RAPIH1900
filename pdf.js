@@ -386,9 +386,97 @@
     });
   }
 
-  // API publik: R.buatPdf(ym, petugas, mode) -> langsung mengunduh file .pdf
+  // ---------- Halaman 1 (Admin - Semua Petugas): RINGKASAN SEMUA ----------
+  function renderRingkasanPdf(doc, rekaps, ym, logo) {
+    var p = ym.split('-');
+    var labelBln = R.BULAN[+p[1] - 1].toUpperCase() + ' ' + p[0];
+    var startY = gambarKop(
+      doc, logo,
+      'REKAPITULASI LAPORAN BULANAN PPPK',
+      'BPS PROVINSI KEPULAUAN BANGKA BELITUNG',
+      'REKAP HASIL LAPORAN KEGIATAN HARIAN',
+      [
+        ['PERIODE', labelBln],
+        ['PETUGAS', rekaps.length + ' Orang'],
+        ['UNIT', 'Tim Kerja Umum'],
+        ['KOTA', R.C.KOTA]
+      ]
+    );
+
+    var sumAktif = 0, sumLibur = 0, sumKeg = 0, sumFoto = 0;
+    var body = rekaps.map(function (rk, idx) {
+      var ruangStr = rk.ruangLapor.length ? rk.ruangLapor.join(', ') : '-';
+      sumAktif += rk.hariAktif; sumLibur += rk.hariLibur;
+      sumKeg += rk.totKegiatan; sumFoto += rk.totFoto;
+      return [
+        idx + 1,
+        { content: rk.nama, styles: { fontStyle: 'bold', halign: 'left' } },
+        rk.nik,
+        { content: ruangStr, styles: { halign: rk.ruangLapor.length ? 'left' : 'center' } },
+        rk.hariAktif + ' hari',
+        rk.hariLibur + ' hari',
+        rk.totKegiatan + ' kegiatan',
+        rk.totFoto + ' foto'
+      ];
+    });
+    body.push([
+      { content: 'TOTAL KESELURUHAN', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'center' } },
+      { content: sumAktif + ' hari', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'center' } },
+      { content: sumLibur + ' hari', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'center' } },
+      { content: sumKeg + ' kegiatan', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'center' } },
+      { content: sumFoto + ' foto', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'center' } }
+    ]);
+
+    doc.autoTable({
+      startY: startY,
+      margin: { left: 10, right: 10, top: 10, bottom: 10 },
+      theme: 'grid',
+      head: [['NO', 'NAMA PETUGAS', 'NIK', 'RUANGAN YANG DILAPORKAN', 'HARI MELAPOR', 'HARI LIBUR', 'TOTAL KEGIATAN', 'BUKTI FOTO']],
+      body: body,
+      styles: { font: 'helvetica', fontSize: 8.2, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, cellPadding: 2, valign: 'middle' },
+      headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineWidth: 0.25 },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 38, halign: 'left' },
+        2: { cellWidth: 36, halign: 'center' },
+        3: { cellWidth: 97, halign: 'left' },
+        4: { cellWidth: 24, halign: 'center' },
+        5: { cellWidth: 20, halign: 'center' },
+        6: { cellWidth: 28, halign: 'center' },
+        7: { cellWidth: 24, halign: 'center' }
+      }
+    });
+
+    // TTD 3 pejabat rapat di bawah tabel Ringkasan (tanpa kotak Keterangan)
+    var y = doc.lastAutoTable.finalY + 7;
+    var pageH = doc.internal.pageSize.getHeight();
+    if (y + 38 > pageH - 8) { doc.addPage(); y = 16; }
+    var M = 10, colW = 62;
+    var nx = new Date(+p[0], +p[1], 1);
+    var tglTtd = R.C.KOTA + ', 1 ' + R.BULAN[nx.getMonth()] + ' ' + nx.getFullYear();
+    var pj = (R.M.pejabat || []).slice(0, 3);
+    while (pj.length < 3) pj.push({ Peran: '', Nama: '', NIP: '', Instansi: '' });
+
+    doc.setTextColor(0); doc.setDrawColor(0);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+    doc.text(tglTtd, M + (colW * 3) / 2, y, { align: 'center' });
+    pj.forEach(function (o, i) {
+      var cx = M + i * colW + colW / 2;
+      var nip = String(o.NIP || '').trim();
+      if (/^\d/.test(nip)) nip = 'NIP. ' + nip;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+      doc.text(String(o.Peran || ''), cx, y + 4.8, { align: 'center' });
+      doc.setFontSize(8);
+      doc.text(doc.splitTextToSize(String(o.Instansi || ''), colW - 4), cx, y + 9, { align: 'center' });
+      var nama = String(o.Nama || ''), yNama = y + 26;
+      doc.setFontSize(8.5); doc.text(nama, cx, yNama, { align: 'center' });
+      if (nama) { var tw = doc.getTextWidth(nama); doc.setLineWidth(0.2); doc.line(cx - tw / 2, yNama + 0.8, cx + tw / 2, yNama + 0.8); }
+      doc.setFontSize(8); doc.text(nip, cx, yNama + 4.5, { align: 'center' });
+    });
+  }
+
+  // API publik: R.buatPdf(ym, petugas, mode) -> petugas '' = semua petugas (untuk Admin), atau nama spesifik
   R.buatPdf = function (ym, petugas, mode) {
-    if (!petugas) return Promise.reject(new Error('Pilih nama petugas terlebih dahulu'));
     if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return Promise.reject(new Error('Pilih bulan terlebih dahulu'));
     var jsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!jsPDF) return Promise.reject(new Error('Library PDF belum termuat. Periksa koneksi lalu refresh.'));
@@ -400,17 +488,46 @@
       if (hasil[0] && hasil[0].ok === false) throw new Error(hasil[0].error || 'Gagal memuat data bulanan');
       var rows = (hasil[0] && hasil[0].rows) || [];
       var logo = hasil[1];
-      var rk = R.hitungRekapPetugas(petugas, rows, ym);
+      var daftar = [];
+      if (petugas) {
+        daftar = [petugas];
+      } else {
+        (R.M.petugas || []).forEach(function (p) { if (p.Nama && daftar.indexOf(p.Nama) < 0) daftar.push(p.Nama); });
+        rows.forEach(function (r) { if (r.oleh && daftar.indexOf(r.oleh) < 0) daftar.push(r.oleh); });
+      }
+      if (!daftar.length) throw new Error('Belum ada data petugas untuk direkap');
+
+      var rekaps = daftar.map(function (nm) { return R.hitungRekapPetugas(nm, rows, ym); });
       var doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       if (typeof doc.autoTable !== 'function') throw new Error('Plugin tabel PDF belum termuat. Coba refresh halaman.');
 
-      if (mode === 'matriks') renderMatriksPdf(doc, rk, ym, logo);
-      else if (mode === 'detail') renderDetailPdf(doc, rk, ym, logo);
-      else renderLogPdf(doc, rk, ym, logo);
+      var halamanTerisi = false;
+      if (!petugas && (mode === 'log' || mode === 'matriks')) {
+        renderRingkasanPdf(doc, rekaps, ym, logo);
+        halamanTerisi = true;
+      }
+
+      if (mode === 'detail') {
+        var adaRuang = rekaps.some(function (rk) { return rk.areas.length > 0; });
+        if (!adaRuang) throw new Error('Belum ada ruangan untuk dipilih');
+        rekaps.forEach(function (rk) {
+          if (!rk.areas.length) return;
+          if (halamanTerisi) doc.addPage();
+          renderDetailPdf(doc, rk, ym, logo);
+          halamanTerisi = true;
+        });
+      } else {
+        rekaps.forEach(function (rk) {
+          if (halamanTerisi) doc.addPage();
+          if (mode === 'matriks') renderMatriksPdf(doc, rk, ym, logo);
+          else renderLogPdf(doc, rk, ym, logo);
+          halamanTerisi = true;
+        });
+      }
 
       var p = ym.split('-');
-      var awalan = mode === 'matriks' ? 'REKAP_MATRIKS_' : (mode === 'detail' ? 'CHECKLIST_DETAIL_' : 'LAPORAN_HARIAN_');
-      var namaFile = awalan + petugas.replace(/\s+/g, '_') + '_' + R.BULAN[+p[1] - 1].toUpperCase() + '_' + p[0] + '.pdf';
+      var awalan = mode === 'matriks' ? 'REKAP_MATRIKS_PPPK_' : (mode === 'detail' ? 'CHECKLIST_PEKERJAAN_PPPK_' : 'REKAP_LOG_HARIAN_PPPK_');
+      var namaFile = awalan + R.BULAN[+p[1] - 1].toUpperCase() + '_' + p[0] + (petugas ? '_' + petugas.replace(/\s+/g, '_') : '') + '.pdf';
       doc.save(namaFile);
       return { nama: namaFile };
     });

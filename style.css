@@ -237,6 +237,8 @@ button.kecil { padding: 6px 12px; font-size: 12.5px; border-radius: 10px; }
   white-space: nowrap;
 }
 .btnpdf:hover { background: color-mix(in srgb, var(--aksen) 16%, transparent); }
+.unduhaksi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
+.unduhaksi button { padding: 12px 14px; font-size: 14.5px; }
 #dlgPdf { width: min(92vw, 420px); }
 #dlgPdf .form { margin-top: 0; gap: 10px; }
 #dlgPdf .dlgsub { margin: 0 0 2px; }

@@ -216,32 +216,45 @@
     detail: 'Format lengkap bawaan (template.xlsx) yang merinci setiap butir pekerjaan per ruangan dalam sheet terpisah.'
   };
   function viewUnduh() {
-    $('at-unduh').innerHTML = '<div class="card form"><b>⬇ Unduh Rekap Bulanan (Excel)</b>' +
+    $('at-unduh').innerHTML = '<div class="card form"><b>⬇ Unduh Rekap Bulanan (Excel / PDF)</b>' +
       '<label>Bulan <input type="month" id="uBulan"></label>' +
       '<label>Format Laporan <select id="uMode">' +
-      '<option value="log">Ringkas — Log Harian (1 sheet/petugas)</option>' +
-      '<option value="matriks">Ringkas — Matriks Ruangan (1 sheet/petugas)</option>' +
+      '<option value="log">Ringkas — Log Harian (1 halaman/petugas)</option>' +
+      '<option value="matriks">Ringkas — Matriks Ruangan (1 halaman/petugas)</option>' +
       '<option value="detail">Lengkap — Detail per Pekerjaan (Template)</option>' +
       '</select></label>' +
       '<small id="uDesc" style="color:var(--muted);line-height:1.45"></small>' +
       '<label>Petugas <select id="uPetugas"><option value="">Semua petugas</option>' +
       R.M.petugas.map(function (p) { return '<option>' + esc(p.Nama) + '</option>'; }).join('') + '</select></label>' +
-      '<button class="primary" id="uBtn">⬇ Unduh Excel</button><div id="uInfo" class="err"></div></div>';
+      '<div class="unduhaksi"><button class="primary" id="uBtn">⬇ Unduh Excel</button><button type="button" class="btnpdf" id="uBtnPdf">📄 Unduh PDF</button></div>' +
+      '<div id="uInfo" class="err"></div></div>';
     $('uBulan').value = R.hariIni().slice(0, 7);
     function updDesc() { $('uDesc').textContent = DESK_FORMAT[$('uMode').value] || ''; }
     $('uMode').onchange = updDesc;
     updDesc();
+    function setSibuk(ya, teks) {
+      $('uBtn').disabled = ya; $('uBtnPdf').disabled = ya;
+      $('uInfo').style.color = ya ? 'var(--sub)' : '';
+      $('uInfo').textContent = teks || '';
+    }
     $('uBtn').onclick = function () {
-      $('uBtn').disabled = true; $('uInfo').style.color = '#51606f'; $('uInfo').textContent = 'Menyusun file...';
+      setSibuk(true, 'Menyusun file Excel...');
       R.buatExcel($('uBulan').value, $('uPetugas').value, $('uMode').value).then(function (f) {
         var a = document.createElement('a');
         var blobUrl = URL.createObjectURL(new Blob([f.buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         a.href = blobUrl;
         a.download = f.nama; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
-        $('uInfo').textContent = '';
-      }).catch(function (e) { $('uInfo').style.color = ''; $('uInfo').textContent = '❌ ' + e.message; })
-        .then(function () { $('uBtn').disabled = false; });
+        setSibuk(false, '');
+        R.toast('✔ Excel berhasil diunduh');
+      }).catch(function (e) { setSibuk(false, '❌ ' + e.message); });
+    };
+    $('uBtnPdf').onclick = function () {
+      setSibuk(true, 'Menyusun file PDF...');
+      R.buatPdf($('uBulan').value, $('uPetugas').value, $('uMode').value).then(function () {
+        setSibuk(false, '');
+        R.toast('✔ PDF berhasil diunduh');
+      }).catch(function (e) { setSibuk(false, '❌ ' + e.message); });
     };
   }
 
