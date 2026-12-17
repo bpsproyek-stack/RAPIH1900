@@ -141,6 +141,7 @@
   function muatHari() {
     var nama = $('selNama').value, tgl = $('selTanggal').value;
     $('panel').hidden = true; $('tabArea').innerHTML = '';
+    if ($('pdfBar')) $('pdfBar').hidden = !nama;
     if (!nama) { $('pesan').textContent = 'Pilih nama Anda dulu.'; return; }
     localStorage.setItem('rapih_nama', nama);
     var areas = areaSaya();

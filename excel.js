@@ -546,7 +546,7 @@
         }
         if (doneItems.length > 0 || fCnt > 0) {
           var st = (tLen > 0 && doneItems.length >= tLen) ? 'penuh' : 'sebagian';
-          pa.hari[d] = { st: st, done: doneItems.length, total: tLen, foto: fCnt };
+          pa.hari[d] = { st: st, done: doneItems.length, total: tLen, foto: fCnt, tugas: rec.tugas || [] };
           pa.aktif++; pa.done += doneItems.length;
           adaAktif = true;
           totKegiatan += doneItems.length;
@@ -899,6 +899,8 @@
       };
     });
   }
+
+  R.hitungRekapPetugas = hitungRekapPetugas;
 
   // ym = '2026-03', petugas = '' (semua) atau nama petugas, mode = 'log' | 'matriks' | 'detail'
   R.buatExcel = function (ym, petugas, mode) {

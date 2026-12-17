@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=2">
-  <link rel="stylesheet" href="lapor.css?v=2">
+  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="lapor.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -39,6 +39,10 @@
         <label>Nama Petugas <select id="selNama"></select></label>
         <label>Tanggal <input type="date" id="selTanggal"></label>
       </section>
+      <div id="pdfBar" class="pdfbar" hidden>
+        <div class="pdfbar-teks"><b>Rekap Pekerjaan Saya</b><small>Unduh laporan bulanan dalam bentuk PDF</small></div>
+        <button type="button" id="btnPdfPegawai" class="btnpdf">📄 Unduh PDF</button>
+      </div>
       <div id="pesan" class="pesan"></div>
       <nav id="tabArea" class="tabarea" aria-label="Daftar ruangan"></nav>
       <section id="panel" hidden>
@@ -74,6 +78,25 @@
     </form>
   </dialog>
 
+  <!-- Dialog unduh PDF pegawai -->
+  <dialog id="dlgPdf">
+    <form method="dialog" id="formPdf" class="form">
+      <h3>📄 Unduh Laporan PDF</h3>
+      <p class="dlgsub">Rekap pekerjaan milik <b id="pdfNama"></b></p>
+      <label>Bulan <input type="month" id="pdfBulan"></label>
+      <label>Format Laporan
+        <select id="pdfMode">
+          <option value="log">Ringkas — Log Harian (Daftar Pekerjaan)</option>
+          <option value="matriks">Ringkas — Matriks Ruangan (1 Halaman)</option>
+          <option value="detail">Lengkap — Detail per Pekerjaan</option>
+        </select>
+      </label>
+      <small id="pdfDesc" class="pdfdesc"></small>
+      <div id="pdfInfo" class="err"></div>
+      <div class="baris"><button type="button" id="pdfBatal" class="ghost">Batal</button><button type="submit" id="pdfUnduh" class="primary">⬇ Unduh PDF</button></div>
+    </form>
+  </dialog>
+
   <!-- Panel admin -->
   <div id="admin" class="admin" hidden>
     <div class="adminhead">
@@ -102,11 +125,14 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="config.js?v=6"></script>
-  <script src="app.js?v=6"></script>
-  <script src="excel.js?v=6"></script>
-  <script src="lapor.js?v=6"></script>
-  <script src="admin.js?v=6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+  <script src="config.js?v=7"></script>
+  <script src="app.js?v=7"></script>
+  <script src="excel.js?v=7"></script>
+  <script src="pdf.js?v=7"></script>
+  <script src="lapor.js?v=7"></script>
+  <script src="admin.js?v=7"></script>
   <script>
     // foto dari kamera -> diteruskan ke handler yang sama dengan Galeri/File
     document.getElementById('inKamera').addEventListener('change', function () {
