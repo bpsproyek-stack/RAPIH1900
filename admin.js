@@ -211,8 +211,8 @@
 
   // ---------- unduh (pilihan format Ringkas Log Harian, Ringkas Matriks, atau Detail Template) ----------
   var DESK_FORMAT = {
-    log: '1 sheet per petugas urut tanggal 1–31 (seperti logbook bulanan), otomatis mencantumkan tugas yang terlewat bila belum 100%, plus sheet RINGKASAN SEMUA.',
-    matriks: '1 sheet per petugas (A4 Landscape), menggabungkan semua ruangan ybs dalam 1 tabel tanggal 1–31 (V / X), plus sheet RINGKASAN SEMUA.',
+    log: '1 sheet per petugas berisi hanya tanggal, ruangan, dan daftar pekerjaan yang benar-benar dilaporkan (tanpa baris kosong), plus sheet RINGKASAN SEMUA.',
+    matriks: '1 sheet per petugas (mengikuti kop & logo template.xlsx), merangkum semua ruangan ybs dalam 1 matriks tanggal 1–31, plus sheet RINGKASAN SEMUA.',
     detail: 'Format lengkap bawaan (template.xlsx) yang merinci setiap butir pekerjaan per ruangan dalam sheet terpisah.'
   };
   function viewUnduh() {
